@@ -115,6 +115,21 @@ if ($https) {
     $report->line('SESSION_SECURE is enabled', $secureCookie, $secureCookie ? 'true' : 'set SESSION_SECURE=true');
 }
 
+$integrity = (array) config('game.integrity', []);
+$integrityLimits = [
+    'min_age_seconds' => (int) ($integrity['min_age_seconds'] ?? 0),
+    'completions_per_hour' => (int) ($integrity['completions_per_hour'] ?? 0),
+    'completions_per_day' => (int) ($integrity['completions_per_day'] ?? 0),
+    'xp_per_day' => (int) ($integrity['xp_per_day'] ?? 0),
+];
+$integrityOn = !in_array(0, $integrityLimits, true);
+$report->line(
+    'Completion integrity limits are enabled',
+    $integrityOn,
+    $integrityOn ? 'age, hourly, daily, and XP limits active' : 'set the GAME_* integrity limits',
+    true,
+);
+
 $googleId = (string) config('oauth.google.client_id');
 $googleSecret = (string) config('oauth.google.client_secret');
 

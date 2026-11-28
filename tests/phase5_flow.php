@@ -277,6 +277,9 @@ function createQuest(HttpClient $client, string $title): int
 
 function completeQuest(HttpClient $client, int $questId): array
 {
+    Database::connection()
+        ->prepare('UPDATE quests SET created_at = UTC_TIMESTAMP() - INTERVAL 15 MINUTE WHERE id = ?')
+        ->execute([$questId]);
     $page = $client->get('/quests/' . $questId);
 
     return $client->post('/quests/' . $questId . '/complete', [

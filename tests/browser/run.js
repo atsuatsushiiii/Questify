@@ -606,6 +606,7 @@ async function run() {
   });
 
   await step('Complete, archive, and restore a completed quest', async () => {
+    runFixture(['backdate-quest', String(state.questId)]);
     await submit('form[action$="/complete"] button[type="submit"]');
     await assertPath(state.questPath, 'Completing stays on the quest detail page');
     const completed = await bodyText();

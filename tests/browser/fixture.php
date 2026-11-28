@@ -14,6 +14,7 @@ use App\Models\User;
  *
  * Usage:
  *   php tests/browser/fixture.php create <suffix>
+ *   php tests/browser/fixture.php backdate-quest <questId>
  *   php tests/browser/fixture.php cleanup <adminId> <targetId> <appealId>
  *
  * The create command returns JSON describing a throwaway administrator and a
@@ -125,5 +126,21 @@ if ($command === 'cleanup') {
     exit(0);
 }
 
-fwrite(STDERR, "Unknown command. Use create or cleanup.\n");
+if ($command === 'backdate-quest') {
+    $questId = (int) ($argv[2] ?? 0);
+
+    if ($questId < 1) {
+        fwrite(STDERR, "A quest id is required.\n");
+        exit(1);
+    }
+
+    $statement = $pdo->prepare('UPDATE quests SET created_at = UTC_TIMESTAMP() - INTERVAL 15 MINUTE WHERE id = ?');
+    $statement->execute([$questId]);
+
+    echo json_encode(['quest_id' => $questId, 'aged' => $statement->rowCount() === 1], JSON_THROW_ON_ERROR);
+
+    exit(0);
+}
+
+fwrite(STDERR, "Unknown command. Use create, cleanup, or backdate-quest.\n");
 exit(1);

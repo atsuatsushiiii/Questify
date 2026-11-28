@@ -948,6 +948,10 @@ check(
         && contains($questDetailPage['body'], '/admin/quests/' . $moderationId . '/delete'),
 );
 
+Database::connection()
+    ->prepare('UPDATE quests SET created_at = UTC_TIMESTAMP() - INTERVAL 15 MINUTE WHERE id = ?')
+    ->execute([$moderationId]);
+
 $completeModerated = $userClient->post('/quests/' . $moderationId . '/complete', [
     '_csrf_token' => csrfFor($userClient, '/quests/' . $moderationId),
 ]);

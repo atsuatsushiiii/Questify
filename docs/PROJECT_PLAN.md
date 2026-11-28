@@ -560,10 +560,10 @@ config (debug off, HTTPS cookies, CSP).
 
 **Total: roughly 15–18 focused working days.**
 
-**Verification:** 103 PHPUnit unit tests (462 assertions), eight HTTP regression
-suites (785 checks), 106 browser checks with 31 axe-core WCAG 2.0/2.1 A+AA
-scans, PHPStan level 6, and ESLint. CI runs all of them on every push and pull
-request.
+**Verification:** 110 PHPUnit unit tests (475 assertions), eight HTTP regression
+suites (787 checks), 106 browser checks with 31 axe-core WCAG 2.0/2.1 A+AA
+scans, PHPStan level 6, ESLint, and a completion integrity guard. CI runs all of
+them on every push and pull request.
 
 ---
 

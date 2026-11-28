@@ -219,12 +219,56 @@ function createQuest(HttpClient $client, string $title, string $description, str
     return (int) $match[1];
 }
 
+/**
+ * Backdate a quest past the completion cooling-off window.
+ *
+ * The integrity guard keeps a freshly created quest from paying out instantly;
+ * the suites cover that refusal separately, then age the row so the rest of the
+ * completion assertions still exercise real HTTP behaviour.
+ */
+function ageQuest(int $questId): void
+{
+    Database::connection()
+        ->prepare('UPDATE quests SET created_at = UTC_TIMESTAMP() - INTERVAL 15 MINUTE WHERE id = ?')
+        ->execute([$questId]);
+}
+
+/**
+ * Move an account's newest XP award just outside the rolling fair-play windows.
+ *
+ * This suite deliberately earns a large XP total in a burst to exercise the
+ * level curve. Ageing each fresh award models completions spread across days;
+ * the guard's own boundaries are covered by the cooling-off check above and
+ * PHPUnit.
+ */
+function ageLatestAward(int $userId): void
+{
+    Database::connection()
+        ->prepare(
+            'UPDATE xp_transactions
+             SET created_at = UTC_TIMESTAMP() - INTERVAL 25 HOUR
+             WHERE id = (SELECT newest.id FROM (
+                 SELECT id FROM xp_transactions WHERE user_id = ? ORDER BY id DESC LIMIT 1
+             ) AS newest)',
+        )
+        ->execute([$userId]);
+}
+
 function completeQuest(HttpClient $client, int $questId): array
 {
+    ageQuest($questId);
     $page = $client->get('/quests/' . $questId);
     $csrf = $client->csrf($page['body']);
+    $response = $client->post('/quests/' . $questId . '/complete', ['_csrf_token' => $csrf]);
+    $ownerId = (int) Database::connection()
+        ->query('SELECT user_id FROM quests WHERE id = ' . (int) $questId)
+        ->fetchColumn();
 
-    return $client->post('/quests/' . $questId . '/complete', ['_csrf_token' => $csrf]);
+    if ($ownerId > 0) {
+        ageLatestAward($ownerId);
+    }
+
+    return $response;
 }
 
 $pdo = Database::connection();
@@ -456,6 +500,15 @@ check('Invalid edit left the row untouched', (string) questRow($pdo, $editId)['t
 
 echo "\n7. Completion and single-use XP\n";
 
+$freshPage = $client->get('/quests/' . $easyId);
+$freshAttempt = $client->post('/quests/' . $easyId . '/complete', ['_csrf_token' => $client->csrf($freshPage['body'])]);
+check(
+    'A brand-new quest is held by the cooling-off window',
+    $freshAttempt['status'] === 302 && (int) userRow($pdo, $userIdA)['xp_total'] === 0,
+);
+$freshFlash = $client->get('/quests/' . $easyId);
+check('The cooling-off flash explains the wait', contains($freshFlash['body'], 'needs a little more time'));
+
 $completeEasy = completeQuest($client, $easyId);
 check('Completing an active quest redirects', $completeEasy['status'] === 302);
 $easyRow = questRow($pdo, $easyId);
@@ -622,7 +675,7 @@ echo "\n11. Level and rank progression\n";
 
 $insert = $pdo->prepare(
     'INSERT INTO quests (user_id, title, description, difficulty, xp_reward, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())',
+     VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP() - INTERVAL 15 MINUTE, UTC_TIMESTAMP() - INTERVAL 15 MINUTE)',
 );
 
 $grindIds = [];
@@ -647,6 +700,7 @@ $grindFailures = 0;
 
 foreach ($grindIds as $grindId) {
     $response = $client->post('/quests/' . $grindId . '/complete', ['_csrf_token' => $grindCsrf]);
+    ageLatestAward($userIdA);
 
     if ($response['status'] !== 302) {
         $grindFailures++;

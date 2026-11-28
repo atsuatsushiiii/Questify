@@ -233,6 +233,18 @@ final class QuestService
                 ];
             }
 
+            $violation = (new QuestIntegrityService())->check($pdo, $quest, $userId);
+
+            if ($violation !== null) {
+                $pdo->rollBack();
+
+                return [
+                    'ok' => false,
+                    'status' => 429,
+                    'message' => $violation['message'],
+                ];
+            }
+
             $reward = (int) $quest['xp_reward'];
 
             if ($reward < 1) {

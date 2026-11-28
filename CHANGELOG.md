@@ -73,6 +73,12 @@ All notable changes to Questify are recorded in this file. The format follows
   and fail the build on findings. The pass also introduced a typed
   `MiddlewareInterface` for the router and replaced the preflight script's
   global counters with a report object.
+- Completion integrity guard: a quest must settle for two minutes before its
+  reward can be claimed, and rolling windows cap completions (20/hour, 60/day)
+  and claimed XP (1,000/day). Refusals explain the wait, award nothing, and the
+  limits are configurable in `config/game.php` or through `GAME_*` environment
+  variables. The guard targets automated XP farming; a self-report tracker
+  cannot prove that real-world work happened.
 
 ### Changed
 

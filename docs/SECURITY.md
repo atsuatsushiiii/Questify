@@ -196,6 +196,28 @@ progress widths). Scripts are never inline and Chart.js is bundled locally.
   `APP_DEBUG`; production errors never include stack traces in the response.
 - Secrets (`.env`, database passwords, tokens) are never rendered or committed.
 
+### Completion integrity
+
+Questify is an honour-system tracker: users report their own completions, and
+the server cannot verify that real-world work happened. The threat model
+therefore targets automated XP farming and leaderboard abuse rather than lying.
+
+- A quest must be at least two minutes old before it can pay out, so a script
+  cannot create and claim a batch in one burst.
+- Rolling one-hour and 24-hour windows cap completions (20/hour, 60/day) and
+  claimed XP (1,000/day). The checks run inside the completion transaction and
+  count only `quest_completion` ledger rows.
+- Limits live in `config/game.php` and can be tuned with `GAME_*` environment
+  variables; zero disables a limit. Production preflight warns when they are all
+  off.
+- XP remains server-derived, duplicate awards stay blocked by row locks and the
+  ledger's unique key, and completed quests cannot be edited.
+
+Known gap: there is no proof-of-completion upload, witness confirmation, or XP
+reversal for confirmed cheating. Moderation can still archive or delete the
+quest and restrict or suspend the account; evidence capture and reversal are
+planned follow-ups.
+
 ## Production checklist
 
 1. **Environment**

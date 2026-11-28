@@ -5,11 +5,11 @@
 A gamified productivity platform where everyday tasks become **quests**. Complete
 quests to earn XP, level up, unlock achievements, and keep daily streaks alive.
 
-> **Status:** Phase 8 — production readiness complete: 103 PHPUnit unit tests,
+> **Status:** Phase 8 — production readiness complete: 110 PHPUnit unit tests,
 > eight HTTP regression suites, a headless Chrome browser QA pass with axe-core
-> WCAG scans, PHPStan level 6, and ESLint, alongside a repeatable demo seeder, a
-> written security/threat review with a production checklist, and documented
-> backup/restore steps. These sit alongside recurring daily/weekly/monthly
+> WCAG scans, PHPStan level 6, ESLint, and a completion integrity guard, alongside
+> a repeatable demo seeder, a written security/threat review with a production
+> checklist, and documented backup/restore steps. These sit alongside recurring daily/weekly/monthly
 > quests, public opt-in profiles, the Phase 7 polish pass, and the Phase 1–6
 > auth, shell, quest engine, achievements, streaks, profiles, notifications,
 > leaderboards, account settings, and administrator tooling.
@@ -148,11 +148,11 @@ docs/            Architecture plan, security notes, and deployment guide
 | `npm run lint:js` | ESLint over first-party JS modules and the browser suite |
 | `npm run dev:css` | Tailwind watch mode |
 | `npm run dev:js` | esbuild watch mode |
-| `php vendor/bin/phpunit` | Unit suite — progression, validation, streaks, recurrence, mail, Google claims, route authz, navigation state (103 tests) |
+| `php vendor/bin/phpunit` | Unit suite — progression, validation, streaks, recurrence, mail, Google claims, quest integrity, route authz, navigation state (110 tests) |
 | `php scripts/seed_demo.php` | Create/reuse a local demo account with realistic quests |
 | `php tests/auth_flow.php` | End-to-end auth regression suite (70 checks) |
 | `php tests/app_shell.php` | Authenticated shell and Phase 4-6 pages suite (69 checks) |
-| `php tests/quest_flow.php` | Quest engine, ownership, XP, recurring cadences, and locking suite (137 checks) |
+| `php tests/quest_flow.php` | Quest engine, ownership, XP, recurring cadences, locking, and cooling-off suite (139 checks) |
 | `php tests/phase4_flow.php` | Achievements, streaks, profiles, notifications, leaderboards (78 checks) |
 | `php tests/phase5_flow.php` | Settings, email verification, sessions, export, deletion (96 checks) |
 | `php tests/phase6_flow.php` | Admin authorization, KPIs, quest/user moderation, timed read-only limits, appeals, catalogue CRUD, reports, audit (247 checks) |
@@ -211,6 +211,22 @@ Tune throttling, token lifetimes, and password length limits in
 [`config/auth.php`](config/auth.php). Google credentials live in
 [`config/oauth.php`](config/oauth.php) and are read from the environment.
 
+### Completion integrity
+
+Questify trusts people to report their own work; it cannot prove that a task was
+actually done. It does make automated XP farming impractical:
+
+- A quest must be at least two minutes old before it can pay out, so a script
+  cannot create and claim a batch in one burst.
+- Rolling one-hour and 24-hour windows cap completions (20/hour, 60/day) and
+  claimed XP (1,000/day).
+
+Refusals show an explanatory flash and award nothing. Tune or disable a limit in
+[`config/game.php`](config/game.php) or with the matching `GAME_MIN_QUEST_AGE_SECONDS`,
+`GAME_COMPLETIONS_PER_HOUR`, `GAME_COMPLETIONS_PER_DAY`, and `GAME_XP_PER_DAY`
+environment variables; zero disables that particular limit. Production preflight
+warns when every limit is off.
+
 ### Google sign-in setup
 
 1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
@@ -253,7 +269,7 @@ dropping the message.
 The unit suite is database-free and runs without a server:
 
 ```powershell
-php vendor/bin/phpunit --no-coverage   # 103 tests, 462 assertions
+php vendor/bin/phpunit --no-coverage   # 110 tests, 475 assertions
 ```
 
 The remaining suites drive the real HTTP surface, so start MySQL, migrate, build
@@ -267,7 +283,7 @@ php -S localhost:8000 -t public scripts/router.php
 composer test                 # unit suite + all eight HTTP suites
 php tests/auth_flow.php       # auth and signup verification (70 checks)
 php tests/app_shell.php       # shell and Phase 4-6 pages (69 checks)
-php tests/quest_flow.php      # quests only (137 checks)
+php tests/quest_flow.php      # quests only (139 checks)
 php tests/phase4_flow.php     # achievements/streaks/profile/notifications/leaderboard (78 checks)
 php tests/phase5_flow.php     # settings/email/sessions/export/deletion (96 checks)
 php tests/phase6_flow.php     # admin authorization/moderation/read-only/appeals/catalogue/reports/audit (247 checks)
@@ -652,11 +668,12 @@ php scripts/seed_demo.php
 
 ### Tests
 
-- `phpunit.xml` + `tests/Unit` provide 103 DB-free tests / 462 assertions over
+- `phpunit.xml` + `tests/Unit` provide 110 DB-free tests / 475 assertions over
   `Progression`, `Validator`, `StreakService`, `Recurrence`, `MailService`,
-  `GoogleAuthService`, and the route authorization table.
+  `GoogleAuthService`, `QuestIntegrityService`, and the route authorization
+  table.
 - `composer test:unit` runs PHPUnit; `composer test` now runs the unit suite
-  before the eight HTTP suites (785 checks total).
+  before the eight HTTP suites (787 checks total).
 - `composer analyse` runs PHPStan level 6 over `app/`, `config/`, `routes/`, and
   `scripts/`, and `npm run lint:js` runs ESLint 10 over `resources/js` and
   `tests/browser`. CI fails on either finding.

@@ -183,6 +183,12 @@ final class QuestController
                 throw HttpException::notFound('That quest could not be found.');
             }
 
+            if ($status === 429) {
+                Flash::error((string) ($result['message'] ?? 'This quest cannot be completed yet.'));
+
+                return redirect('/quests/' . (int) $quest['id']);
+            }
+
             Flash::info((string) ($result['message'] ?? 'This quest could not be completed.'));
 
             return redirect('/quests/' . (int) $quest['id']);
