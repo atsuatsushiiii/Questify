@@ -226,6 +226,7 @@ composer install --no-dev --optimize-autoloader
 npm ci && npm run build
 php scripts/migrate.php migrate
 php scripts/preflight.php
+php scripts/reconcile-xp.php
 ```
 
 Restart PHP-FPM on a VPS after an update if you use opcache with
@@ -240,6 +241,13 @@ tar -czf uploads-$(date +%F).tar.gz public/uploads/avatars
 
 Keep backups off the host and test a restore into an empty database
 periodically. `storage/logs` is disposable; the database and avatars are not.
+
+After a restore, run the XP reconciliation check before serving traffic:
+
+```bash
+php scripts/reconcile-xp.php        # report drift, exit non-zero if any
+php scripts/reconcile-xp.php --fix  # rewrite cached XP/levels from the ledger
+```
 
 ## Option B: VPS (Ubuntu 24.04 + nginx)
 

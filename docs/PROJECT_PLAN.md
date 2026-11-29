@@ -584,7 +584,7 @@ config (debug off, HTTPS cookies, CSP).
 
 **Total: roughly 15–18 focused working days.**
 
-**Verification:** 118 PHPUnit unit tests (488 assertions), eight HTTP regression
+**Verification:** 126 PHPUnit unit tests (496 assertions), eight HTTP regression
 suites (807 checks), 113 browser checks with 34 axe-core WCAG 2.0/2.1 A+AA
 scans, PHPStan level 6, ESLint, and a completion integrity guard. CI runs all of
 them on every push and pull request.
@@ -686,7 +686,8 @@ config surface for no benefit here.)
    deliberately portable.
 3. **Denormalized XP/level.** Fast reads, but two sources of truth. Mitigation:
    only the completion service writes them, always inside the ledger
-   transaction; a `scripts/reconcile-xp.php` check can verify cache vs ledger.
+   transaction; `scripts/reconcile-xp.php` verifies cache vs ledger and can
+   rewrite the cache with `--fix`.
 4. **Recurring quests.** A daily quest is one row + many completion rows keyed by
    `period_key`; this is the only model that survives history, streaks and
    timezone boundaries correctly. It costs one extra join on the quest board.

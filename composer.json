@@ -40,6 +40,7 @@
         "migrate:status": "@php scripts/migrate.php status",
         "migrate:rollback": "@php scripts/migrate.php rollback",
         "preflight": "@php scripts/preflight.php",
+        "reconcile:xp": "@php scripts/reconcile-xp.php",
         "seed:demo": "@php scripts/seed_demo.php",
         "test:unit": "@php vendor/bin/phpunit --no-coverage",
         "test:auth": "@php tests/auth_flow.php",

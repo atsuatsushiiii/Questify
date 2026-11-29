@@ -5,7 +5,7 @@
 A gamified productivity platform where everyday tasks become **quests**. Complete
 quests to earn XP, level up, unlock achievements, and keep daily streaks alive.
 
-> **Status:** Phase 8 — production readiness complete: 118 PHPUnit unit tests,
+> **Status:** Phase 8 — production readiness complete: 126 PHPUnit unit tests,
 > eight HTTP regression suites, a headless Chrome browser QA pass with axe-core
 > WCAG scans, PHPStan level 6, ESLint, and a completion integrity guard, alongside
 > a repeatable demo seeder, a written security/threat review with a production
@@ -143,12 +143,13 @@ docs/            Architecture plan, security notes, and deployment guide
 | `php scripts/migrate.php status` | Show applied/pending migrations |
 | `php scripts/migrate.php rollback` | Roll back the last batch |
 | `php scripts/preflight.php` | Check a host for production readiness |
+| `php scripts/reconcile-xp.php` | Compare cached XP/levels with the ledger; `--fix` corrects drift |
 | `npm run build` | Compile + minify CSS and JS |
 | `composer analyse` | PHPStan level 6 over `app/`, `config/`, `routes/`, and `scripts/` |
 | `npm run lint:js` | ESLint over first-party JS modules and the browser suite |
 | `npm run dev:css` | Tailwind watch mode |
 | `npm run dev:js` | esbuild watch mode |
-| `php vendor/bin/phpunit` | Unit suite — progression, validation, streaks, recurrence, mail, Google claims, quest integrity, XP reversal reasons, route authz, navigation state (118 tests) |
+| `php vendor/bin/phpunit` | Unit suite — progression, validation, streaks, recurrence, mail, Google claims, quest integrity, XP reversal reasons, XP reconciliation, route authz, navigation state (126 tests) |
 | `php scripts/seed_demo.php` | Create/reuse a local demo account with realistic quests |
 | `php tests/auth_flow.php` | End-to-end auth regression suite (70 checks) |
 | `php tests/app_shell.php` | Authenticated shell and Phase 4-6 pages suite (69 checks) |
@@ -274,7 +275,7 @@ dropping the message.
 The unit suite is database-free and runs without a server:
 
 ```powershell
-php vendor/bin/phpunit --no-coverage   # 118 tests, 488 assertions
+php vendor/bin/phpunit --no-coverage   # 126 tests, 496 assertions
 ```
 
 The remaining suites drive the real HTTP surface, so start MySQL, migrate, build
@@ -675,10 +676,10 @@ php scripts/seed_demo.php
 
 ### Tests
 
-- `phpunit.xml` + `tests/Unit` provide 118 DB-free tests / 488 assertions over
+- `phpunit.xml` + `tests/Unit` provide 126 DB-free tests / 496 assertions over
   `Progression`, `Validator`, `StreakService`, `Recurrence`, `MailService`,
-  `GoogleAuthService`, `QuestIntegrityService`, `XpAdjustmentService`, and the
-  route authorization table.
+  `GoogleAuthService`, `QuestIntegrityService`, `XpAdjustmentService`,
+  `XpReconciliation`, and the route authorization table.
 - `composer test:unit` runs PHPUnit; `composer test` now runs the unit suite
   before the eight HTTP suites (807 checks total).
 - `composer analyse` runs PHPStan level 6 over `app/`, `config/`, `routes/`, and
@@ -724,6 +725,10 @@ reasoning behind them, and the operational checklist:
 - Back up the database with `mysqldump --single-transaction` and archive
   `public/uploads/avatars`; restore into an empty database and copy the avatars
   back. Test a restore periodically and keep backups off the host.
+- Run `php scripts/reconcile-xp.php` after a restore or any manual ledger work.
+  It compares every account's cached XP and level with
+  `SUM(xp_transactions.amount)` and exits non-zero on drift; add `--fix` to
+  rewrite the cache from the ledger.
 - Run `npm ci && npm run build` on deploy — `public/assets` is not committed.
 
 ## Quest engine (Phase 3)

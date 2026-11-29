@@ -87,6 +87,11 @@ All notable changes to Questify are recorded in this file. The format follows
   audit entry, and notifies the account with the reason. Reversal keeps working
   after the quest is deleted, and the dashboard and quest detail mark reversed
   awards distinctly. Covered by the admin HTTP suite and the Chrome pass.
+- XP reconciliation: `scripts/reconcile-xp.php` compares every account's cached
+  `xp_total` and `level` with `SUM(xp_transactions.amount)` and the level curve,
+  reports drift, and exits non-zero unless `--fix` rewrites the cache. It is
+  intended for post-restore and manual-ledger maintenance and is covered by a
+  DB-free comparison test.
 
 ### Changed
 

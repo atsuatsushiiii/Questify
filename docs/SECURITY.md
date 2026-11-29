@@ -219,6 +219,10 @@ therefore targets automated XP farming and leaderboard abuse rather than lying.
   The service recomputes the cached total and level from the ledger, writes an
   `xp.reversed` audit entry, and notifies the account. Reversal still works after
   the quest has been deleted because the ledger keeps its title snapshot.
+- `php scripts/reconcile-xp.php` verifies every account's cached `xp_total` and
+  `level` against `SUM(xp_transactions.amount)` and the level curve. It exits
+  non-zero on drift; `--fix` rewrites the cache from the ledger. Run it after a
+  database restore or any manual ledger work.
 
 Known gap: there is no proof-of-completion upload or witness confirmation, so the
 server still cannot prove that real-world work happened. Administrators can now
@@ -283,15 +287,16 @@ periodically. Sessions can be discarded safely; users simply sign in again.
 ## Verification
 
 ```powershell
-php vendor/bin/phpunit --no-coverage   # level, streak, recurrence, validation, mail, route authz
+php vendor/bin/phpunit --no-coverage   # level, streak, recurrence, validation, mail, XP reconciliation, route authz
 php tests/auth_flow.php                # authentication, signup verification, throttling
 php tests/app_shell.php                # shell, navigation, copyright
 php tests/quest_flow.php               # ownership, single-use and per-period XP
 php tests/phase4_flow.php              # achievements, streaks, leaderboards
 php tests/phase5_flow.php              # account settings and deletion
-php tests/phase6_flow.php              # admin authorization, moderation, reports
+php tests/phase6_flow.php              # admin authorization, moderation, reports, XP reversal
 php tests/public_profile_flow.php      # public profiles, privacy, 404s
 php tests/google_oauth_flow.php        # Google start, callback guards, linking, CSP
+php scripts/reconcile-xp.php           # cached XP/level vs ledger; --fix repairs drift
 ```
 
 The Phase 6 suite is the executable form of the completion criterion: a normal
