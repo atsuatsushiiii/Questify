@@ -50,6 +50,8 @@ $completedLabel = format_datetime($completedAt, $timezone, 'j M Y, H:i');
 $awardedLabel = $award !== null
     ? format_datetime((string) ($award['created_at'] ?? ''), $timezone, 'j M Y, H:i')
     : null;
+$isReversed = $award !== null && isset($award['reversal_id']);
+$reversalReason = $isReversed ? trim((string) ($award['reversal_reason'] ?? '')) : '';
 ?>
 <section class="mx-auto max-w-5xl" data-reveal>
     <a href="<?= e(url('/quests')) ?>" class="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-muted transition hover:text-brand-300">
@@ -172,6 +174,12 @@ $awardedLabel = $award !== null
                 <?php if ($awardedLabel !== null): ?>
                     <p class="mt-2 font-mono text-[9px] uppercase tracking-[0.08em] text-muted">Awarded <?= e($awardedLabel) ?></p>
                 <?php endif; ?>
+                <?php if ($isReversed): ?>
+                    <p class="mt-2 inline-flex items-start gap-1.5 rounded-sm border border-ember-400/30 bg-ember-500/[0.08] px-2.5 py-1 text-[10px] text-ember-300">
+                        <i data-lucide="undo-2" class="mt-0.5 h-3 w-3 shrink-0"></i>
+                        <span>XP reversed by a moderator<?= $reversalReason !== '' ? ': ' . e($reversalReason) : '' ?></span>
+                    </p>
+                <?php endif; ?>
                 <p class="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-muted">
                     <i data-lucide="repeat" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-aqua-400/80"></i>
                     <?= e(Recurrence::resetLabel($recurrence)) ?> The quest stays active and pays again in the next period.
@@ -219,6 +227,12 @@ $awardedLabel = $award !== null
                 </p>
                 <?php if ($awardedLabel !== null): ?>
                     <p class="mt-2 font-mono text-[9px] uppercase tracking-[0.08em] text-muted">Awarded <?= e($awardedLabel) ?></p>
+                <?php endif; ?>
+                <?php if ($isReversed): ?>
+                    <p class="mt-2 inline-flex items-start gap-1.5 rounded-sm border border-ember-400/30 bg-ember-500/[0.08] px-2.5 py-1 text-[10px] text-ember-300">
+                        <i data-lucide="undo-2" class="mt-0.5 h-3 w-3 shrink-0"></i>
+                        <span>XP reversed by a moderator<?= $reversalReason !== '' ? ': ' . e($reversalReason) : '' ?></span>
+                    </p>
                 <?php endif; ?>
                 <?php if ($award !== null && (int) $award['level_after'] > (int) $award['level_before']): ?>
                     <p class="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-brand-400/30 bg-brand-400/[0.08] px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-brand-300">

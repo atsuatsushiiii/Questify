@@ -400,6 +400,40 @@ final class NotificationService
     }
 
     /**
+     * Tell an account that an administrator reversed an XP award.
+     */
+    public static function xpReversed(
+        PDO $db,
+        int $userId,
+        int $awardId,
+        int $amount,
+        string $questTitle,
+        string $reason,
+        int $xpTotal,
+    ): bool {
+        $reason = rtrim(trim($reason), '.');
+        $body = sprintf(
+            'An administrator reversed %d XP from “%s”. Reason: %s. Your balance is now %d XP.',
+            max(0, $amount),
+            $questTitle,
+            $reason,
+            max(0, $xpTotal),
+        );
+
+        return self::create($db, [
+            'user_id' => $userId,
+            'type' => 'moderation',
+            'title' => 'XP reversed',
+            'message' => $body,
+            'icon' => 'undo-2',
+            'url' => '/notifications',
+            'related_type' => 'xp',
+            'related_id' => $awardId,
+            'event_key' => 'xp.reversed:' . $awardId,
+        ]);
+    }
+
+    /**
      * @param array{user_id: int, type: string, title: string, message: string, icon: string, url?: string|null, related_type?: string|null, related_id?: int|null, event_key: string} $data
      */
     public static function create(PDO $db, array $data): bool

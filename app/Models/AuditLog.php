@@ -124,6 +124,36 @@ final class AuditLog
     }
 
     /**
+     * Audit entries for a quest plus XP corrections that reference it.
+     *
+     * XP reversals target the affected account, so the quest id is stored in
+     * the metadata instead of the target columns.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function forQuest(int $questId, int $limit = 20): array
+    {
+        $statement = Database::connection()->prepare(
+            "SELECT a.id, a.actor_user_id, a.action, a.target_type, a.target_id, a.summary,
+                    a.metadata, a.ip_address, a.created_at,
+                    u.username AS actor_username, u.display_name AS actor_display_name
+             FROM audit_logs a
+             LEFT JOIN users u ON u.id = a.actor_user_id
+             WHERE (a.target_type = 'quest' AND a.target_id = ?)
+                OR (a.target_type = 'user'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(a.metadata, '$.quest_id')) = ?)
+             ORDER BY a.created_at DESC, a.id DESC
+             LIMIT ?",
+        );
+        $statement->bindValue(1, $questId, PDO::PARAM_INT);
+        $statement->bindValue(2, (string) $questId);
+        $statement->bindValue(3, max(1, $limit), PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Audit entries for a report plus account actions that reference it.
      *
      * @return list<array<string, mixed>>

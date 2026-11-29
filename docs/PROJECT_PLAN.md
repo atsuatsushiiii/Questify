@@ -289,14 +289,19 @@ no separate `quest_completions` table.
 Indexes: `(user_id, completed_on)`, `(completed_on)`.
 
 ### 2.9 `xp_transactions` (append-only ledger — source of truth)
-`id`, `user_id` FK CASCADE, `amount` INT (signed, for admin corrections),
-`source` ENUM('quest','achievement','streak_bonus','admin_adjustment'),
-`source_id` BIGINT NULL (polymorphic reference), `balance_after` INT,
-`note` VARCHAR(255) NULL, `created_at`.
+`id`, `user_id` FK CASCADE, `quest_id` FK SET NULL, `quest_title` VARCHAR(120)
+snapshot, `amount` SMALLINT (signed, negative for administrator reversals),
+`source` VARCHAR (`quest_completion`, `admin_reversal`, …), `period_key`
+VARCHAR(16), `reason` VARCHAR(500) NULL (required for a reversal),
+`reversed_transaction_id` self-FK UNIQUE NULL (one reversal per award),
+`level_before`, `level_after`, `created_at`.
 
-Indexes: `(user_id, created_at)`, `(source, source_id)`.
+Indexes: `(user_id, created_at)`, `(created_at, user_id, amount)`, unique
+`(quest_id, period_key)`, unique `reversed_transaction_id`.
 `users.xp_total` is a cache; it is only ever updated inside the same DB
-transaction that inserts the ledger row.
+transaction that inserts the ledger row. An administrator reversal appends a
+negative row rather than editing or deleting the original, then recomputes the
+cached total and level from the full ledger.
 
 ### 2.10 `achievements`
 `id`, `code` VARCHAR(50) UNIQUE, `name`, `description` VARCHAR(255), `icon`,
@@ -422,6 +427,25 @@ COMMIT
 ```
 
 Failure anywhere rolls the whole thing back; no partial XP, no double XP.
+
+### XP reversal transaction
+
+```
+BEGIN
+  SELECT original award FOR UPDATE
+  verify it is a positive award and has no existing reversal
+  SELECT user FOR UPDATE
+  INSERT xp_transactions       -- negative amount, source = admin_reversal,
+                               -- required reason, reversed_transaction_id
+  recompute users.xp_total and level from the full ledger
+  INSERT audit_logs            -- action = xp.reversed, award + before/after totals
+  INSERT notification          -- reason and the new balance
+COMMIT
+```
+
+The unique `reversed_transaction_id` key is the final guard against reversing
+the same award twice, and the reversal survives quest deletion because the
+original ledger row keeps its `quest_title` snapshot.
 
 ### Frontend architecture
 
@@ -560,8 +584,8 @@ config (debug off, HTTPS cookies, CSP).
 
 **Total: roughly 15–18 focused working days.**
 
-**Verification:** 110 PHPUnit unit tests (475 assertions), eight HTTP regression
-suites (787 checks), 106 browser checks with 31 axe-core WCAG 2.0/2.1 A+AA
+**Verification:** 118 PHPUnit unit tests (488 assertions), eight HTTP regression
+suites (807 checks), 113 browser checks with 34 axe-core WCAG 2.0/2.1 A+AA
 scans, PHPStan level 6, ESLint, and a completion integrity guard. CI runs all of
 them on every push and pull request.
 

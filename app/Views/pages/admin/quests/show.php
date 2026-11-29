@@ -196,29 +196,12 @@ $statusTone = $statusTones[$status] ?? $statusTones['archived'];
         </div>
 
         <div class="p-4">
-            <?php if ($detail['xpTransactions'] === []): ?>
-                <p class="rounded-sm border border-dashed border-line bg-white/[0.01] px-4 py-6 text-center text-[11px] text-muted">No XP has been awarded for this quest.</p>
-            <?php else: ?>
-                <ul class="space-y-2">
-                    <?php foreach ($detail['xpTransactions'] as $transaction): ?>
-                        <li class="flex items-center justify-between gap-3 rounded-sm border border-line bg-white/[0.015] px-3 py-2.5">
-                            <div class="min-w-0">
-                                <p class="text-[11px] font-semibold text-slate-300">
-                                    +<?= e((string) $transaction['amount']) ?> XP
-                                    <span class="font-normal text-muted-dim">· <?= e((string) $transaction['period_key']) ?></span>
-                                </p>
-                                <p class="mt-0.5 text-[10px] text-muted-dim">
-                                    Level <?= e((string) $transaction['level_before']) ?> → <?= e((string) $transaction['level_after']) ?>
-                                    · <?= e((string) format_datetime((string) $transaction['created_at'], 'UTC', 'j M Y, H:i')) ?> UTC
-                                </p>
-                            </div>
-                            <span class="shrink-0 rounded-sm border border-aqua-400/30 bg-aqua-500/[0.06] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-aqua-300">
-                                Awarded
-                            </span>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
+            <?php
+            $transactions = $detail['xpTransactions'];
+            $returnTo = '/admin/quests/' . (int) $quest['id'];
+            $emptyMessage = 'No XP has been awarded for this quest.';
+            require __DIR__ . '/../../../partials/admin-xp-ledger.php';
+            ?>
         </div>
     </article>
 

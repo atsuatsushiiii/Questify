@@ -212,11 +212,18 @@ therefore targets automated XP farming and leaderboard abuse rather than lying.
   off.
 - XP remains server-derived, duplicate awards stay blocked by row locks and the
   ledger's unique key, and completed quests cannot be edited.
+- Administrators can reverse a single award from the quest or account ledger.
+  The reversal appends a negative `admin_reversal` row instead of editing or
+  deleting the original, requires a 3–500 character reason, and is protected by
+  a unique `reversed_transaction_id` key so an award can be reversed only once.
+  The service recomputes the cached total and level from the ledger, writes an
+  `xp.reversed` audit entry, and notifies the account. Reversal still works after
+  the quest has been deleted because the ledger keeps its title snapshot.
 
-Known gap: there is no proof-of-completion upload, witness confirmation, or XP
-reversal for confirmed cheating. Moderation can still archive or delete the
-quest and restrict or suspend the account; evidence capture and reversal are
-planned follow-ups.
+Known gap: there is no proof-of-completion upload or witness confirmation, so the
+server still cannot prove that real-world work happened. Administrators can now
+reverse an award for confirmed cheating, and can archive or delete the quest and
+restrict or suspend the account; evidence capture remains a planned follow-up.
 
 ## Production checklist
 

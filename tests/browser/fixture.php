@@ -76,6 +76,24 @@ if ($command === 'create') {
             'message' => 'Browser QA appeal: please review this temporary read-only limit and restore full access.',
         ]);
 
+        $questStatement = $pdo->prepare(
+            "INSERT INTO quests
+                (user_id, title, description, difficulty, xp_reward, recurrence, status, completed_at, created_at, updated_at)
+             VALUES (?, ?, 'A completed quest used by the XP reversal browser check.', 'easy', 10, 'none', 'completed', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+        );
+        $questStatement->execute([$targetId, 'QA reversal quest ' . $suffix]);
+        $questId = (int) $pdo->lastInsertId();
+
+        $awardStatement = $pdo->prepare(
+            "INSERT INTO xp_transactions
+                (user_id, quest_id, quest_title, source, period_key, amount, level_before, level_after, created_at)
+             VALUES (?, ?, ?, 'quest_completion', 'once', 10, 1, 1, UTC_TIMESTAMP())",
+        );
+        $awardStatement->execute([$targetId, $questId, 'QA reversal quest ' . $suffix]);
+        $awardId = (int) $pdo->lastInsertId();
+
+        User::updateProgression($pdo, $targetId, 10, 1);
+
         $pdo->commit();
     } catch (\Throwable $error) {
         if ($pdo->inTransaction()) {
@@ -95,6 +113,8 @@ if ($command === 'create') {
         'target_email' => $targetEmail,
         'target_username' => $targetUsername,
         'appeal_id' => $appealId,
+        'quest_id' => $questId,
+        'award_id' => $awardId,
     ], JSON_THROW_ON_ERROR);
 
     exit(0);

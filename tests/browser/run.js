@@ -919,6 +919,45 @@ async function run() {
       textIncludes(auditPage, 'appeal.accepted'),
       'The admin audit lists the accepted appeal',
     );
+
+    await scanPage('admin-quest-detail', `/admin/quests/${fixture.quest_id}`);
+    const questDetail = await bodyText();
+    assert(
+      textIncludes(questDetail, `QA reversal quest ${runId}`)
+        && textIncludes(questDetail, 'Reverse this award'),
+      'The admin quest detail offers the XP reversal control',
+    );
+
+    await state.page.click('details summary');
+    await fill(
+      `#reverse_reason_${fixture.award_id}`,
+      'Browser QA verified this award was granted in error.',
+    );
+    const reversalDialogCount = state.dialogs.length;
+    await submit(`form[action$="/admin/xp/${fixture.award_id}/reverse"] button[type="submit"]`);
+    await assertPath(
+      `/admin/quests/${fixture.quest_id}`,
+      'Reversing XP returns to the quest ledger',
+    );
+    await waitForText('Reversed');
+    const reversedQuest = await bodyText();
+    assert(
+      state.dialogs.length === reversalDialogCount + 1
+        && state.dialogs.at(-1).includes('Reverse this XP award?'),
+      'Reversing XP asks for confirmation first',
+    );
+    assert(
+      textIncludes(reversedQuest, 'Browser QA verified this award was granted in error.'),
+      'The quest ledger shows the reversal reason',
+    );
+    await audit('admin-quest-detail-reversed');
+
+    await scanPage('admin-audit-reversed', '/admin/audit');
+    const reversedAudit = await bodyText();
+    assert(
+      textIncludes(reversedAudit, 'xp.reversed'),
+      'The admin audit lists the XP reversal',
+    );
   });
 }
 

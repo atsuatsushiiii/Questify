@@ -79,6 +79,14 @@ All notable changes to Questify are recorded in this file. The format follows
   limits are configurable in `config/game.php` or through `GAME_*` environment
   variables. The guard targets automated XP farming; a self-report tracker
   cannot prove that real-world work happened.
+- Admin XP reversal: the quest and account ledgers now offer an append-only
+  reversal for a confirmed bad award. The moderator must give a 3–500 character
+  reason; the service appends a negative `admin_reversal` row, refuses a second
+  reversal of the same award through a unique `reversed_transaction_id` key,
+  recomputes the cached total and level from the ledger, writes an `xp.reversed`
+  audit entry, and notifies the account with the reason. Reversal keeps working
+  after the quest is deleted, and the dashboard and quest detail mark reversed
+  awards distinctly. Covered by the admin HTTP suite and the Chrome pass.
 
 ### Changed
 

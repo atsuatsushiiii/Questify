@@ -48,6 +48,8 @@ final class DashboardController
                 'xp' => (int) ($entry['amount'] ?? 0),
                 'level_before' => (int) ($entry['level_before'] ?? 1),
                 'level_after' => (int) ($entry['level_after'] ?? 1),
+                'source' => (string) ($entry['source'] ?? 'quest_completion'),
+                'reason' => isset($entry['reason']) ? (string) $entry['reason'] : null,
                 'completed_at' => $this->formatDateTime($timestamp, $timezone),
                 'iso' => iso_datetime($timestamp),
             ];

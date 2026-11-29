@@ -5,7 +5,7 @@
 A gamified productivity platform where everyday tasks become **quests**. Complete
 quests to earn XP, level up, unlock achievements, and keep daily streaks alive.
 
-> **Status:** Phase 8 — production readiness complete: 110 PHPUnit unit tests,
+> **Status:** Phase 8 — production readiness complete: 118 PHPUnit unit tests,
 > eight HTTP regression suites, a headless Chrome browser QA pass with axe-core
 > WCAG scans, PHPStan level 6, ESLint, and a completion integrity guard, alongside
 > a repeatable demo seeder, a written security/threat review with a production
@@ -148,18 +148,18 @@ docs/            Architecture plan, security notes, and deployment guide
 | `npm run lint:js` | ESLint over first-party JS modules and the browser suite |
 | `npm run dev:css` | Tailwind watch mode |
 | `npm run dev:js` | esbuild watch mode |
-| `php vendor/bin/phpunit` | Unit suite — progression, validation, streaks, recurrence, mail, Google claims, quest integrity, route authz, navigation state (110 tests) |
+| `php vendor/bin/phpunit` | Unit suite — progression, validation, streaks, recurrence, mail, Google claims, quest integrity, XP reversal reasons, route authz, navigation state (118 tests) |
 | `php scripts/seed_demo.php` | Create/reuse a local demo account with realistic quests |
 | `php tests/auth_flow.php` | End-to-end auth regression suite (70 checks) |
 | `php tests/app_shell.php` | Authenticated shell and Phase 4-6 pages suite (69 checks) |
 | `php tests/quest_flow.php` | Quest engine, ownership, XP, recurring cadences, locking, and cooling-off suite (139 checks) |
 | `php tests/phase4_flow.php` | Achievements, streaks, profiles, notifications, leaderboards (78 checks) |
 | `php tests/phase5_flow.php` | Settings, email verification, sessions, export, deletion (96 checks) |
-| `php tests/phase6_flow.php` | Admin authorization, KPIs, quest/user moderation, timed read-only limits, appeals, catalogue CRUD, reports, audit (247 checks) |
+| `php tests/phase6_flow.php` | Admin authorization, KPIs, quest/user moderation, timed read-only limits, appeals, catalogue CRUD, reports, XP reversal, audit (267 checks) |
 | `php tests/public_profile_flow.php` | Public profile rendering, privacy, 404s, leaderboard links (39 checks) |
 | `php tests/google_oauth_flow.php` | Google start, callback guards, account resolution, linking, CSP (49 checks) |
 | `npm run test:browser` | Chrome browser QA for auth, quests, profiles, mobile navigation, admin moderation, and WCAG scans |
-| `composer test` | Run the unit suite and all eight HTTP suites (785 checks) |
+| `composer test` | Run the unit suite and all eight HTTP suites (807 checks) |
 | `php -S localhost:8000 -t public scripts/router.php` | Dev server |
 
 ## Authentication
@@ -220,6 +220,11 @@ actually done. It does make automated XP farming impractical:
   cannot create and claim a batch in one burst.
 - Rolling one-hour and 24-hour windows cap completions (20/hour, 60/day) and
   claimed XP (1,000/day).
+- Administrators can reverse a confirmed bad award from the quest or account
+  ledger. A required 3–500 character reason is stored with a negative
+  `admin_reversal` row, an award can be reversed only once, the cached total and
+  level are recomputed from the ledger, and the account is notified. The action
+  is audited as `xp.reversed` and still works after the quest is deleted.
 
 Refusals show an explanatory flash and award nothing. Tune or disable a limit in
 [`config/game.php`](config/game.php) or with the matching `GAME_MIN_QUEST_AGE_SECONDS`,
@@ -269,7 +274,7 @@ dropping the message.
 The unit suite is database-free and runs without a server:
 
 ```powershell
-php vendor/bin/phpunit --no-coverage   # 110 tests, 475 assertions
+php vendor/bin/phpunit --no-coverage   # 118 tests, 488 assertions
 ```
 
 The remaining suites drive the real HTTP surface, so start MySQL, migrate, build
@@ -286,7 +291,7 @@ php tests/app_shell.php       # shell and Phase 4-6 pages (69 checks)
 php tests/quest_flow.php      # quests only (139 checks)
 php tests/phase4_flow.php     # achievements/streaks/profile/notifications/leaderboard (78 checks)
 php tests/phase5_flow.php     # settings/email/sessions/export/deletion (96 checks)
-php tests/phase6_flow.php     # admin authorization/moderation/read-only/appeals/catalogue/reports/audit (247 checks)
+php tests/phase6_flow.php     # admin authorization/moderation/read-only/appeals/catalogue/reports/XP reversal/audit (267 checks)
 php tests/public_profile_flow.php  # public profiles/privacy/leaderboard links (39 checks)
 ```
 
@@ -591,7 +596,9 @@ account menu only render the Administration section for admins.
   board without touching its XP; restoring a completed quest returns it to
   `completed`, so it cannot pay out twice. Deleting a quest keeps the
   `xp_transactions` ledger rows and their `quest_title` snapshot via
-  `ON DELETE SET NULL`.
+  `ON DELETE SET NULL`. The quest and account ledgers also expose an append-only
+  XP reversal with a required reason, one reversal per award, an `xp.reversed`
+  audit entry, and a notification to the account.
 - **Reports:** signed-in users can flag a public profile (quests are supported by
   the schema and queue but stay private in the user-facing flow). Targets must be
   reachable: an active `show_profile = 1` account or an existing quest. The
@@ -668,17 +675,17 @@ php scripts/seed_demo.php
 
 ### Tests
 
-- `phpunit.xml` + `tests/Unit` provide 110 DB-free tests / 475 assertions over
+- `phpunit.xml` + `tests/Unit` provide 118 DB-free tests / 488 assertions over
   `Progression`, `Validator`, `StreakService`, `Recurrence`, `MailService`,
-  `GoogleAuthService`, `QuestIntegrityService`, and the route authorization
-  table.
+  `GoogleAuthService`, `QuestIntegrityService`, `XpAdjustmentService`, and the
+  route authorization table.
 - `composer test:unit` runs PHPUnit; `composer test` now runs the unit suite
-  before the eight HTTP suites (787 checks total).
+  before the eight HTTP suites (807 checks total).
 - `composer analyse` runs PHPStan level 6 over `app/`, `config/`, `routes/`, and
   `scripts/`, and `npm run lint:js` runs ESLint 10 over `resources/js` and
   `tests/browser`. CI fails on either finding.
-- `npm run test:browser` adds a headless Chrome pass with 106 functional checks
-  and 31 axe-core WCAG 2.0/2.1 A+AA scans. It creates a throwaway admin fixture
+- `npm run test:browser` adds a headless Chrome pass with 113 functional checks
+  and 34 axe-core WCAG 2.0/2.1 A+AA scans. It creates a throwaway admin fixture
   through `tests/browser/fixture.php`, so PHP must be on PATH or `PHP_BINARY`
   must point at the executable. It lives outside `composer test` because it
   needs the app served by a web server.

@@ -13,6 +13,7 @@ use App\Controllers\Web\AdminDashboardController;
 use App\Controllers\Web\AdminQuestController;
 use App\Controllers\Web\AdminReportController;
 use App\Controllers\Web\AdminUserController;
+use App\Controllers\Web\AdminXpController;
 use App\Controllers\Web\AppealController;
 use App\Controllers\Web\AuthController;
 use App\Controllers\Web\DashboardController;
@@ -136,6 +137,7 @@ $router->get('/admin/quests/{id}', [AdminQuestController::class, 'show'], [AuthM
 $router->post('/admin/quests/{id}/archive', [AdminQuestController::class, 'archive'], [AuthMiddleware::class, AdminMiddleware::class, VerifyCsrfToken::class]);
 $router->post('/admin/quests/{id}/restore', [AdminQuestController::class, 'restore'], [AuthMiddleware::class, AdminMiddleware::class, VerifyCsrfToken::class]);
 $router->post('/admin/quests/{id}/delete', [AdminQuestController::class, 'destroy'], [AuthMiddleware::class, AdminMiddleware::class, VerifyCsrfToken::class]);
+$router->post('/admin/xp/{id}/reverse', [AdminXpController::class, 'reverse'], [AuthMiddleware::class, AdminMiddleware::class, VerifyCsrfToken::class]);
 
 $router->get('/admin/reports', [AdminReportController::class, 'index'], [AuthMiddleware::class, AdminMiddleware::class]);
 $router->get('/admin/reports/{id}', [AdminReportController::class, 'show'], [AuthMiddleware::class, AdminMiddleware::class]);

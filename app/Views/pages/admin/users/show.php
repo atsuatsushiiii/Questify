@@ -391,6 +391,28 @@ $appealStatusLabels = ['open' => 'Open', 'accepted' => 'Accepted', 'denied' => '
 </section>
 
 <section class="mt-4" data-reveal>
+    <article class="app-panel min-w-0 overflow-hidden">
+        <div class="flex items-center gap-3 border-b border-line px-5 py-4">
+            <span class="app-panel-icon border-aqua-400/20 bg-aqua-500/10 text-aqua-300">
+                <i data-lucide="sparkles" class="h-4 w-4"></i>
+            </span>
+            <div>
+                <h2 class="font-display text-sm font-semibold text-white">XP ledger</h2>
+                <p class="text-[11px] text-muted">Newest 20 awards and corrections for this account.</p>
+            </div>
+        </div>
+        <div class="p-4">
+            <?php
+            $transactions = $detail['xpTransactions'];
+            $returnTo = '/admin/users/' . (int) $account['id'];
+            $emptyMessage = 'This account has no XP ledger entries yet.';
+            require __DIR__ . '/../../../partials/admin-xp-ledger.php';
+            ?>
+        </div>
+    </article>
+</section>
+
+<section class="mt-4" data-reveal>
     <article class="app-panel p-5">
         <h2 class="font-display text-sm font-semibold text-white">Account record</h2>
         <dl class="mt-4 grid gap-4 text-[11px] sm:grid-cols-2 lg:grid-cols-4">

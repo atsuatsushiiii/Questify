@@ -26,6 +26,7 @@ use App\Core\Database;
 use App\Models\Achievement;
 use App\Models\AuditLog;
 use App\Services\AdminService;
+use App\Support\Progression;
 
 App::boot(BASE_PATH, false);
 
@@ -1098,6 +1099,241 @@ check(
     'Quest archive without a CSRF token returns 419 and changes nothing',
     $noCsrfArchive['status'] === 419
         && (string) (row($pdo, 'SELECT status FROM quests WHERE id = ?', [$csrfQuestId])['status'] ?? '') === 'active',
+);
+
+echo "\n5b. XP reversal\n";
+
+$reversalTitle = 'Reversal quest ' . $suffix;
+$reversalQuestId = createQuest($userClient, $reversalTitle, $workId);
+$createdQuestIds[] = $reversalQuestId;
+
+Database::connection()
+    ->prepare('UPDATE quests SET created_at = UTC_TIMESTAMP() - INTERVAL 15 MINUTE WHERE id = ?')
+    ->execute([$reversalQuestId]);
+
+$reversalComplete = $userClient->post('/quests/' . $reversalQuestId . '/complete', [
+    '_csrf_token' => csrfFor($userClient, '/quests/' . $reversalQuestId),
+]);
+check('Reversal fixture quest completes', $reversalComplete['status'] === 302);
+
+$award = row(
+    $pdo,
+    "SELECT * FROM xp_transactions WHERE quest_id = ? AND source = 'quest_completion' ORDER BY id DESC LIMIT 1",
+    [$reversalQuestId],
+);
+$awardId = (int) ($award['id'] ?? 0);
+$xpBeforeReversal = (int) (row($pdo, 'SELECT xp_total FROM users WHERE id = ?', [$userId])['xp_total'] ?? 0);
+check(
+    'Reversal fixture has a positive ledger award',
+    $awardId > 0 && (int) ($award['amount'] ?? 0) === 10 && $xpBeforeReversal >= 10,
+);
+
+$questReversalPage = $adminClient->get('/admin/quests/' . $reversalQuestId);
+check(
+    'Quest ledger offers a reversal form for the award',
+    $questReversalPage['status'] === 200
+        && contains($questReversalPage['body'], '/admin/xp/' . $awardId . '/reverse')
+        && contains($questReversalPage['body'], 'Reverse this award'),
+);
+
+$userReversalPage = $adminClient->get('/admin/users/' . $userId);
+check(
+    'Account ledger offers a reversal form for the award',
+    $userReversalPage['status'] === 200
+        && contains($userReversalPage['body'], 'XP ledger')
+        && contains($userReversalPage['body'], '/admin/xp/' . $awardId . '/reverse'),
+);
+
+$guestReversal = $guestClient->post('/admin/xp/' . $awardId . '/reverse', [
+    '_csrf_token' => 'guest-token',
+    'reason' => 'Guest attempt',
+]);
+check(
+    'Guest cannot reverse XP',
+    $guestReversal['status'] === 302
+        && str_ends_with((string) ($guestReversal['headers']['location'] ?? ''), '/login')
+        && scalar($pdo, 'SELECT COUNT(*) FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]) === 0,
+);
+
+$normalReversal = $userClient->post('/admin/xp/' . $awardId . '/reverse', [
+    '_csrf_token' => csrfFor($userClient, '/dashboard'),
+    'reason' => 'Normal account attempt',
+]);
+check(
+    'A normal account cannot reverse XP',
+    $normalReversal['status'] === 403
+        && scalar($pdo, 'SELECT COUNT(*) FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]) === 0,
+);
+
+$adminReversalCsrf = csrfFor($adminClient, '/admin/quests/' . $reversalQuestId);
+
+$noCsrfReversal = $adminClient->post('/admin/xp/' . $awardId . '/reverse', [
+    'reason' => 'No token attempt',
+]);
+check(
+    'XP reversal without a CSRF token returns 419 and changes nothing',
+    $noCsrfReversal['status'] === 419
+        && scalar($pdo, 'SELECT COUNT(*) FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]) === 0,
+);
+
+$missingReasonReversal = $adminClient->post('/admin/xp/' . $awardId . '/reverse', [
+    '_csrf_token' => $adminReversalCsrf,
+    'return_to' => '/admin/quests/' . $reversalQuestId,
+    'reason' => '',
+]);
+check(
+    'XP reversal requires a reason',
+    $missingReasonReversal['status'] === 302
+        && scalar($pdo, 'SELECT COUNT(*) FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]) === 0
+        && (int) (row($pdo, 'SELECT xp_total FROM users WHERE id = ?', [$userId])['xp_total'] ?? 0) === $xpBeforeReversal,
+);
+
+$shortReasonReversal = $adminClient->post('/admin/xp/' . $awardId . '/reverse', [
+    '_csrf_token' => $adminReversalCsrf,
+    'return_to' => '/admin/quests/' . $reversalQuestId,
+    'reason' => 'no',
+]);
+check(
+    'XP reversal rejects a reason shorter than three characters',
+    $shortReasonReversal['status'] === 302
+        && scalar($pdo, 'SELECT COUNT(*) FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]) === 0,
+);
+
+$reversalReason = 'Confirmed automated completion ' . $suffix;
+$reverseAward = $adminClient->post('/admin/xp/' . $awardId . '/reverse', [
+    '_csrf_token' => $adminReversalCsrf,
+    'return_to' => '/admin/quests/' . $reversalQuestId,
+    'reason' => $reversalReason,
+]);
+check(
+    'Administrator can reverse an XP award and returns to the quest ledger',
+    $reverseAward['status'] === 302
+        && str_ends_with((string) ($reverseAward['headers']['location'] ?? ''), '/admin/quests/' . $reversalQuestId),
+);
+
+$reversalRow = row($pdo, 'SELECT * FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]);
+$afterReversalUser = row($pdo, 'SELECT xp_total, level FROM users WHERE id = ?', [$userId]);
+check(
+    'Reversal appends a negative ledger entry tied to the original award',
+    $reversalRow !== null
+        && (int) $reversalRow['amount'] === -10
+        && (string) $reversalRow['source'] === 'admin_reversal'
+        && (string) $reversalRow['reason'] === $reversalReason
+        && $reversalRow['quest_id'] === null
+        && (string) $reversalRow['quest_title'] === $reversalTitle,
+);
+check(
+    'Reversal recomputes the cached XP total and level',
+    (int) ($afterReversalUser['xp_total'] ?? -1) === $xpBeforeReversal - 10
+        && (int) ($afterReversalUser['level'] ?? 0) === Progression::levelForXp($xpBeforeReversal - 10),
+);
+
+$reversalAudit = row(
+    $pdo,
+    "SELECT * FROM audit_logs WHERE action = 'xp.reversed' AND target_type = 'user' AND target_id = ? ORDER BY id DESC LIMIT 1",
+    [$userId],
+);
+$reversalAuditMeta = json_decode((string) ($reversalAudit['metadata'] ?? ''), true);
+check(
+    'Reversal is audited with the award, reason, and before/after totals',
+    $reversalAudit !== null
+        && is_array($reversalAuditMeta)
+        && ($reversalAuditMeta['award_transaction_id'] ?? 0) === $awardId
+        && ($reversalAuditMeta['quest_id'] ?? 0) === $reversalQuestId
+        && ($reversalAuditMeta['reason'] ?? '') === $reversalReason
+        && ($reversalAuditMeta['xp_before'] ?? 0) === $xpBeforeReversal
+        && ($reversalAuditMeta['xp_after'] ?? 0) === $xpBeforeReversal - 10,
+);
+
+$reversalNotice = row(
+    $pdo,
+    'SELECT * FROM notifications WHERE user_id = ? AND event_key = ?',
+    [$userId, 'xp.reversed:' . $awardId],
+);
+check(
+    'Reversal notifies the account with the moderator reason',
+    $reversalNotice !== null
+        && (string) ($reversalNotice['title'] ?? '') === 'XP reversed'
+        && contains((string) ($reversalNotice['message'] ?? ''), $reversalReason)
+        && contains((string) ($reversalNotice['message'] ?? ''), 'balance is now'),
+);
+
+$reversedQuestPage = $adminClient->get('/admin/quests/' . $reversalQuestId);
+check(
+    'Quest ledger marks the award as reversed and shows the reason',
+    $reversedQuestPage['status'] === 200
+        && contains($reversedQuestPage['body'], 'Reversed')
+        && contains($reversedQuestPage['body'], $reversalReason)
+        && contains($reversedQuestPage['body'], 'xp.reversed'),
+);
+
+$reversedUserPage = $adminClient->get('/admin/users/' . $userId);
+check(
+    'Account ledger marks the award as reversed',
+    $reversedUserPage['status'] === 200
+        && contains($reversedUserPage['body'], 'Reversed')
+        && contains($reversedUserPage['body'], $reversalReason),
+);
+
+$duplicateReversal = $adminClient->post('/admin/xp/' . $awardId . '/reverse', [
+    '_csrf_token' => $adminReversalCsrf,
+    'return_to' => '/admin/quests/' . $reversalQuestId,
+    'reason' => 'Trying to reverse the same award twice.',
+]);
+check(
+    'The same award cannot be reversed twice',
+    $duplicateReversal['status'] === 302
+        && scalar($pdo, 'SELECT COUNT(*) FROM xp_transactions WHERE reversed_transaction_id = ?', [$awardId]) === 1
+        && (int) (row($pdo, 'SELECT xp_total FROM users WHERE id = ?', [$userId])['xp_total'] ?? 0) === $xpBeforeReversal - 10,
+);
+
+$deletedReversalTitle = 'Reversal after deletion ' . $suffix;
+$deletedReversalQuestId = createQuest($userClient, $deletedReversalTitle, $workId);
+$createdQuestIds[] = $deletedReversalQuestId;
+
+Database::connection()
+    ->prepare('UPDATE quests SET created_at = UTC_TIMESTAMP() - INTERVAL 15 MINUTE WHERE id = ?')
+    ->execute([$deletedReversalQuestId]);
+
+$deletedReversalComplete = $userClient->post('/quests/' . $deletedReversalQuestId . '/complete', [
+    '_csrf_token' => csrfFor($userClient, '/quests/' . $deletedReversalQuestId),
+]);
+$deletedAward = row(
+    $pdo,
+    "SELECT * FROM xp_transactions WHERE quest_id = ? AND source = 'quest_completion' ORDER BY id DESC LIMIT 1",
+    [$deletedReversalQuestId],
+);
+$deletedAwardId = (int) ($deletedAward['id'] ?? 0);
+$xpBeforeDeletedReversal = (int) (row($pdo, 'SELECT xp_total FROM users WHERE id = ?', [$userId])['xp_total'] ?? 0);
+check(
+    'Second reversal fixture completes and records its award',
+    $deletedReversalComplete['status'] === 302 && $deletedAwardId > 0,
+);
+
+$deleteReversalQuest = $adminClient->post('/admin/quests/' . $deletedReversalQuestId . '/delete', [
+    '_csrf_token' => csrfFor($adminClient, '/admin/quests/' . $deletedReversalQuestId),
+]);
+$orphanedAward = row($pdo, 'SELECT * FROM xp_transactions WHERE id = ?', [$deletedAwardId]);
+check(
+    'Deleting the quest orphans the award but preserves the ledger row',
+    $deleteReversalQuest['status'] === 302
+        && $orphanedAward !== null
+        && $orphanedAward['quest_id'] === null,
+);
+
+$reverseDeletedAward = $adminClient->post('/admin/xp/' . $deletedAwardId . '/reverse', [
+    '_csrf_token' => csrfFor($adminClient, '/admin/users/' . $userId),
+    'return_to' => '/admin/users/' . $userId,
+    'reason' => 'Reversing an award after its quest was deleted.',
+]);
+$deletedReversalRow = row($pdo, 'SELECT * FROM xp_transactions WHERE reversed_transaction_id = ?', [$deletedAwardId]);
+check(
+    'An award can be reversed after its quest is deleted',
+    $reverseDeletedAward['status'] === 302
+        && str_ends_with((string) ($reverseDeletedAward['headers']['location'] ?? ''), '/admin/users/' . $userId)
+        && $deletedReversalRow !== null
+        && (int) $deletedReversalRow['amount'] === -10
+        && (int) (row($pdo, 'SELECT xp_total FROM users WHERE id = ?', [$userId])['xp_total'] ?? 0) === $xpBeforeDeletedReversal - 10,
 );
 
 echo "\n6. Achievement CRUD and deletion protection\n";
@@ -2391,7 +2627,9 @@ check(
         && !contains($auditByQuest['body'], 'Suspended Phase Six User'),
 );
 
-$auditByActor = $adminClient->get('/admin/audit?actor=' . rawurlencode($adminUsername));
+$auditByActor = $adminClient->get(
+    '/admin/audit?actor=' . rawurlencode($adminUsername) . '&action=category.created',
+);
 check(
     'Audit log filters by actor',
     $auditByActor['status'] === 200 && contains($auditByActor['body'], 'Created category'),
@@ -2413,9 +2651,10 @@ check(
         && contains($auditInvalidTarget['body'], $recentAuditSummary),
 );
 
+$auditMetadataPage = $adminClient->get('/admin/audit?action=category.deleted');
 check(
     'Audit log exposes decoded JSON metadata',
-    contains($auditPage['body'], 'quests_uncategorised'),
+    contains($auditMetadataPage['body'], 'quests_uncategorised'),
 );
 check(
     'Audit log page shows pagination controls',

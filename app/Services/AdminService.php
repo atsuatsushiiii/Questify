@@ -117,11 +117,24 @@ final class AdminService
         );
         $achievementStatement->execute([$userId]);
 
+        $xpTransactions = Database::connection()->prepare(
+            "SELECT t.id, t.quest_id, t.quest_title, t.source, t.period_key, t.amount,
+                    t.level_before, t.level_after, t.reason, t.reversed_transaction_id, t.created_at,
+                    r.id AS reversal_id, r.reason AS reversal_reason, r.created_at AS reversed_at
+             FROM xp_transactions t
+             LEFT JOIN xp_transactions r ON r.reversed_transaction_id = t.id
+             WHERE t.user_id = ? AND t.source <> 'admin_reversal'
+             ORDER BY t.created_at DESC, t.id DESC
+             LIMIT 20",
+        );
+        $xpTransactions->execute([$userId]);
+
         return [
             'user' => $user,
             'questCounts' => $questCounts,
             'ledgerXp' => (int) $xpStatement->fetchColumn(),
             'achievementsUnlocked' => (int) $achievementStatement->fetchColumn(),
+            'xpTransactions' => $xpTransactions->fetchAll(\PDO::FETCH_ASSOC),
             'recentQuests' => Quest::recentForUser($userId, 12),
             'sessions' => UserSession::forUser($userId),
             'appeals' => Appeal::latestForUser($userId, 5),
@@ -162,18 +175,21 @@ final class AdminService
         }
 
         $statement = Database::connection()->prepare(
-            'SELECT id, amount, level_before, level_after, period_key, created_at
-             FROM xp_transactions
-             WHERE quest_id = ?
-             ORDER BY created_at DESC, id DESC
-             LIMIT 20',
+            "SELECT t.id, t.quest_id, t.quest_title, t.source, t.period_key, t.amount,
+                    t.level_before, t.level_after, t.reason, t.reversed_transaction_id, t.created_at,
+                    r.id AS reversal_id, r.reason AS reversal_reason, r.created_at AS reversed_at
+             FROM xp_transactions t
+             LEFT JOIN xp_transactions r ON r.reversed_transaction_id = t.id
+             WHERE t.quest_id = ? AND t.source <> 'admin_reversal'
+             ORDER BY t.created_at DESC, t.id DESC
+             LIMIT 20",
         );
         $statement->execute([$questId]);
 
         return [
             'quest' => $quest,
             'xpTransactions' => $statement->fetchAll(\PDO::FETCH_ASSOC),
-            'audit' => AuditLog::forTarget('quest', $questId, 15),
+            'audit' => AuditLog::forQuest($questId, 15),
         ];
     }
 

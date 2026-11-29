@@ -20,7 +20,7 @@
  * @var string|null $lastLogin
  * @var int $completedQuests
  * @var int $activeQuests
- * @var list<array{title: string, quest_id: int|null, xp: int, level_before: int, level_after: int, completed_at: string|null, iso: string|null}> $recentActivity
+ * @var list<array{title: string, quest_id: int|null, xp: int, level_before: int, level_after: int, source: string, reason: string|null, completed_at: string|null, iso: string|null}> $recentActivity
  * @var list<array<string, mixed>> $achievementPreview
  * @var array{total: int, unlocked: int, locked: int, percent: int} $achievementSummary
  * @var list<array<string, mixed>> $leaderboardEntries
@@ -315,17 +315,25 @@ $isRestricted = account_restricted($user);
             <?php else: ?>
                 <ol class="divide-y divide-line">
                     <?php foreach ($recentActivity as $entry): ?>
+                        <?php $isReversal = $entry['xp'] < 0; ?>
                         <li class="flex items-center gap-3 py-3">
-                            <span class="grid h-9 w-9 shrink-0 place-items-center border border-aqua-400/35 bg-aqua-500/10 text-aqua-300">
-                                <i data-lucide="circle-check" class="h-4 w-4" aria-hidden="true"></i>
+                            <span class="grid h-9 w-9 shrink-0 place-items-center border <?= $isReversal
+                                ? 'border-ember-400/35 bg-ember-500/10 text-ember-300'
+                                : 'border-aqua-400/35 bg-aqua-500/10 text-aqua-300' ?>">
+                                <i data-lucide="<?= $isReversal ? 'undo-2' : 'circle-check' ?>" class="h-4 w-4" aria-hidden="true"></i>
                             </span>
                             <div class="min-w-0 flex-1">
-                                <?php if ($entry['quest_id'] !== null): ?>
+                                <?php if ($entry['quest_id'] !== null && !$isReversal): ?>
                                     <a href="<?= e(url('/quests/' . $entry['quest_id'])) ?>" class="block truncate text-xs font-semibold text-slate-200 transition hover:text-brand-200">
                                         <?= e($entry['title']) ?>
                                     </a>
                                 <?php else: ?>
                                     <p class="truncate text-xs font-semibold text-slate-200"><?= e($entry['title']) ?></p>
+                                <?php endif; ?>
+                                <?php if ($isReversal): ?>
+                                    <p class="mt-0.5 truncate text-[10px] text-ember-300/90">
+                                        XP reversed by a moderator<?= $entry['reason'] !== null && trim($entry['reason']) !== '' ? ': ' . e($entry['reason']) : '' ?>
+                                    </p>
                                 <?php endif; ?>
                                 <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-dim">
                                     <?php if ($entry['completed_at'] !== null): ?>
@@ -337,11 +345,15 @@ $isRestricted = account_restricted($user);
                                     <?php endif; ?>
                                     <?php if ($entry['level_after'] > $entry['level_before']): ?>
                                         <span class="text-brand-300">· Level <?= e((string) $entry['level_before']) ?> → <?= e((string) $entry['level_after']) ?></span>
+                                    <?php elseif ($entry['level_after'] < $entry['level_before']): ?>
+                                        <span class="text-ember-300">· Level <?= e((string) $entry['level_before']) ?> → <?= e((string) $entry['level_after']) ?></span>
                                     <?php endif; ?>
                                 </p>
                             </div>
-                            <span class="shrink-0 border border-brand-400/35 bg-brand-400/[0.08] px-2 py-1 font-mono text-[10px] font-bold tabular-nums text-brand-300">
-                                +<?= e((string) $entry['xp']) ?> XP
+                            <span class="shrink-0 border px-2 py-1 font-mono text-[10px] font-bold tabular-nums <?= $isReversal
+                                ? 'border-ember-400/35 bg-ember-500/[0.08] text-ember-300'
+                                : 'border-brand-400/35 bg-brand-400/[0.08] text-brand-300' ?>">
+                                <?= $isReversal ? '' : '+' ?><?= e((string) $entry['xp']) ?> XP
                             </span>
                         </li>
                     <?php endforeach; ?>
